@@ -6,25 +6,45 @@ datasets. The design keeps external enterprise systems outside the normal
 agent question-answering path: external data sources are read-only ingestion
 inputs, and agents consume only governed datasets stored inside the platform.
 
+## Product purpose
+
+The platform exists to integrate and govern an enterprise's many data sources,
+then make that governed knowledge usable through natural-language discussion
+with specialized agents. The primary user experience is not a dashboard or a
+manual reporting workflow: it is a chat-based decision workspace where business
+users and agents can deeply discuss enterprise context, test assumptions,
+compare evidence, and support commercial decisions.
+
+This purpose drives three design constraints:
+
+1. Enterprise data must be unified into managed datasets before business agents
+   use it.
+2. Agents must be role-specialized so discussions can combine data analysis,
+   document understanding, compliance review, and decision synthesis.
+3. Answers must be decision-grade: grounded in governed datasets, auditable,
+   permission-aware, and explicit about evidence, uncertainty, and trade-offs.
+
 ## Goals
 
 1. Manage many enterprise data sources from one control plane.
 2. Support read-only connectors for databases, object stores, SaaS systems,
    file stores, and streaming systems.
-3. Let an ETL-focused agent help users create datasets through natural
+3. Provide a chat-based workspace where users and agents can discuss enterprise
+   data deeply enough to support business decisions.
+4. Let an ETL-focused agent help users create datasets through natural
    language conversation.
-4. Persist the result of each ETL conversation as a structured, auditable
+5. Persist the result of each ETL conversation as a structured, auditable
    ingestion plan.
-5. Store enterprise datasets in PostgreSQL as the only data plane available to
+6. Store enterprise datasets in PostgreSQL as the only data plane available to
    business agents.
-6. Support structured datasets as PostgreSQL tables.
-7. Support unstructured datasets as PostgreSQL document-index tables without
+7. Support structured datasets as PostgreSQL tables.
+8. Support unstructured datasets as PostgreSQL document-index tables without
    copying original files into the dataset.
-8. Enforce user, agent, tenant, dataset, and source-derived access controls at
+9. Enforce user, agent, tenant, dataset, and source-derived access controls at
    query time.
-9. Provide audit logs for source discovery, plan creation, plan approval,
+10. Provide audit logs for source discovery, plan creation, plan approval,
    ingestion runs, dataset queries, and document-index searches.
-10. Keep the existing ZeroClaw multi-agent runtime as the execution foundation
+11. Keep the existing ZeroClaw multi-agent runtime as the execution foundation
     rather than replacing it.
 
 ## Non-goals

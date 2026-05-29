@@ -1080,6 +1080,117 @@ export function getTools(): Promise<ToolSpec[]> {
 }
 
 // ---------------------------------------------------------------------------
+// Enterprise data
+// ---------------------------------------------------------------------------
+
+export type EnterpriseConnectorCategory =
+  | 'relational'
+  | 'big_data'
+  | 'object_storage'
+  | 'file_storage'
+  | 'saas'
+  | 'stream';
+
+export type EnterpriseConnectorFieldType = 'text' | 'password' | 'number' | 'select';
+
+export interface EnterpriseConnectorField {
+  key: string;
+  label: string;
+  placeholder?: string;
+  type: EnterpriseConnectorFieldType;
+  required: boolean;
+  options: string[];
+  secret_ref: boolean;
+}
+
+export interface EnterpriseConnector {
+  id: string;
+  label: string;
+  category: EnterpriseConnectorCategory;
+  summary: string;
+  supports_test: boolean;
+  supports_discovery: boolean;
+  supports_preview: boolean;
+  fields: EnterpriseConnectorField[];
+}
+
+export interface EnterpriseDataSource {
+  id: string;
+  name: string;
+  connector_id: string;
+  environment: string;
+  owner: string;
+  policy: string;
+  description: string;
+  params: Record<string, string>;
+  status: string;
+  last_test_status?: string | null;
+  last_test_message?: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface EnterpriseDataSourceCreate {
+  name: string;
+  connector_id: string;
+  environment: string;
+  owner: string;
+  policy: string;
+  description: string;
+  params: Record<string, string>;
+}
+
+export interface EnterpriseConnectorTestResult {
+  status: string;
+  message: string;
+  checked_at: string;
+}
+
+export function getEnterpriseConnectors(): Promise<EnterpriseConnector[]> {
+  return apiFetch<EnterpriseConnector[]>('/api/enterprise/connectors');
+}
+
+export function getEnterpriseDataSources(): Promise<EnterpriseDataSource[]> {
+  return apiFetch<EnterpriseDataSource[]>('/api/enterprise/data-sources');
+}
+
+export function createEnterpriseDataSource(
+  body: EnterpriseDataSourceCreate,
+): Promise<EnterpriseDataSource> {
+  return apiFetch<EnterpriseDataSource>('/api/enterprise/data-sources', {
+    method: 'POST',
+    body: JSON.stringify(body),
+  });
+}
+
+export function updateEnterpriseDataSource(
+  id: string,
+  body: EnterpriseDataSourceCreate,
+): Promise<EnterpriseDataSource> {
+  return apiFetch<EnterpriseDataSource>(
+    `/api/enterprise/data-sources/${encodeURIComponent(id)}`,
+    {
+      method: 'PUT',
+      body: JSON.stringify(body),
+    },
+  );
+}
+
+export function deleteEnterpriseDataSource(id: string): Promise<{ id: string; deleted: boolean }> {
+  return apiFetch<{ id: string; deleted: boolean }>(
+    `/api/enterprise/data-sources/${encodeURIComponent(id)}`,
+    { method: 'DELETE' },
+  );
+}
+
+export function testEnterpriseDataSource(id: string): Promise<EnterpriseConnectorTestResult> {
+  return apiFetch<EnterpriseConnectorTestResult>(
+    `/api/enterprise/data-sources/${encodeURIComponent(id)}/test`,
+    { method: 'POST' },
+  );
+}
+
+// ---------------------------------------------------------------------------
 // Cron
 // ---------------------------------------------------------------------------
 

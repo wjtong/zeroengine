@@ -103,6 +103,14 @@ Model-side tool-call syntax parsing. Handles variations between providers:
 
 Dynamic plugin loader for out-of-process tool implementations. See [Developing → Plugin protocol](../developing/plugin-protocol.md).
 
+### `zeroclaw-enterprise-data`
+
+Enterprise dataset and governance domain models. This crate owns the in-code
+object shapes for data sources, datasets, document indexes, conversations,
+agent events, data activities, data change sets, dataset versions, lineage, and
+quality results. It intentionally has no connector, runtime, gateway, or
+database implementation.
+
 ### `zeroclaw-hardware`
 
 Hardware abstraction — GPIO, I2C, SPI, USB. Platform-gated. See [Hardware → Overview](../hardware/index.md).

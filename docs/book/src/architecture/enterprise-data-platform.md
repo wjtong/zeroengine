@@ -31,10 +31,11 @@ This purpose drives three design constraints:
    file stores, and streaming systems.
 3. Provide a chat-based workspace where users and agents can discuss enterprise
    data deeply enough to support business decisions.
-4. Let an ETL-focused agent help users create datasets through natural
-   language conversation.
-5. Persist the result of each ETL conversation as a structured, auditable
-   ingestion plan.
+4. Let an ETL-focused agent help users create and modify datasets entirely
+   through natural language conversation.
+5. Persist the facts produced by chat-based data work as auditable events,
+   data activities, change sets, dataset versions, lineage, quality results,
+   and policy decisions.
 6. Store enterprise datasets in PostgreSQL as the only data plane available to
    business agents.
 7. Support structured datasets as PostgreSQL tables.
@@ -42,8 +43,8 @@ This purpose drives three design constraints:
    copying original files into the dataset.
 9. Enforce user, agent, tenant, dataset, and source-derived access controls at
    query time.
-10. Provide audit logs for source discovery, plan creation, plan approval,
-   ingestion runs, dataset queries, and document-index searches.
+10. Provide audit logs for source discovery, source previews, data changes,
+   dataset version publication, dataset queries, and document-index searches.
 11. Keep the existing ZeroClaw multi-agent runtime as the execution foundation
     rather than replacing it.
 
@@ -54,9 +55,9 @@ This purpose drives three design constraints:
 2. External data sources must not be writable from ZeroClaw.
 3. The platform must not treat agent memory as the enterprise data store.
 4. Unstructured files must not be copied into dataset storage by default.
-5. ETL execution must not be an untracked, one-off model action. The ETL agent
-   can design and validate plans, but repeatable ingestion is performed by an
-   ingestion runtime from a persisted plan.
+5. ETL must not be modeled as a traditional user-managed pipeline object. It
+   is an agent behavior that happens inside chat. The platform persists the
+   resulting governance facts, not a form-like ETL object.
 6. The initial unstructured data path is document indexing, not RAG. Vector
    retrieval can be added later as an optional dataset capability, but it is not
    the primary abstraction.
@@ -73,16 +74,19 @@ flowchart LR
         STREAM["Streams"]
     end
 
-    subgraph Ingestion["Governed ingestion"]
+    subgraph ChatOps["Chat-native data work"]
         ETLA["ETL agent"]
-        PLAN["Ingestion plan"]
-        RUNTIME["Ingestion runtime"]
+        CHAT["Conversation"]
+        EVENT["Agent events"]
+        CHANGE["Data change sets"]
+        RUNTIME["Data operation runtime"]
     end
 
     subgraph DataPlane["Enterprise dataset plane"]
         PG["PostgreSQL"]
         STRUCT["Structured dataset tables"]
         DOCIDX["Document-index tables"]
+        VERSION["Dataset versions"]
         META["Catalog and governance metadata"]
     end
 
@@ -97,21 +101,27 @@ flowchart LR
     FILES --> RUNTIME
     SAAS --> RUNTIME
     STREAM --> RUNTIME
-    ETLA --> PLAN
-    PLAN --> RUNTIME
+    CHAT --> ETLA
+    ETLA --> EVENT
+    EVENT --> RUNTIME
+    RUNTIME --> CHANGE
     RUNTIME --> PG
     PG --> STRUCT
     PG --> DOCIDX
+    CHANGE --> VERSION
     PG --> META
+    EVENT --> META
     STRUCT --> ANALYST
     DOCIDX --> RESEARCH
     META --> COMPLIANCE
 ```
 
 External systems are ingestion-only inputs. The ETL agent can discover sources,
-preview limited samples, design plans, and ask for approval. Once approved, the
-ingestion runtime executes the plan and writes governed datasets to
-PostgreSQL. Business agents only receive dataset tools.
+preview limited samples, ask clarifying questions, generate transformations,
+request approval, and apply data changes through governed tools. The durable
+boundary is not an ETL run; it is the set of chat-linked events and data
+changes that produced a dataset version. Business agents only receive dataset
+tools.
 
 ## Core requirements
 
@@ -131,7 +141,20 @@ Required source families:
 | Streams | Kafka, Pulsar, NATS, Kinesis, webhooks | Consume only |
 
 The data source catalog is not agent memory. It is platform metadata used by
-the ETL agent and ingestion runtime.
+the ETL agent and data operation runtime.
+
+The first persisted implementation exposes gateway APIs under
+`/api/enterprise/*`. The backend connector registry is the source of truth for
+connector options, field requirements, and execution capabilities; the web UI
+renders that registry instead of maintaining a separate connector list. Data
+source registrations are stored in the gateway enterprise metadata database
+under `config.data_dir`, with secret fields stored only as references.
+
+The initial execution path implements read-only connector operations at the
+gateway boundary. PostgreSQL supports connection testing, schema discovery,
+and bounded preview when its password reference resolves through the local
+secret resolver. Other connector types validate registration metadata and
+return explicit driver-capability responses until their drivers are enabled.
 
 ### Dataset management
 
@@ -154,11 +177,31 @@ Dataset types:
 | Document index | PostgreSQL index table plus optional side tables | `document_index_search`, `document_index_get`, `document_index_facets` |
 | Stream materialization | PostgreSQL append table or compacted table | Same as structured after materialization |
 
-### ETL agent
+### Data asset object definitions
+
+These are managed assets, not chat events. The canonical in-code field
+definitions live in `crates/zeroclaw-enterprise-data/src/assets.rs`, with
+dataset version records defined alongside change sets in
+`crates/zeroclaw-enterprise-data/src/governance.rs`.
+
+The first implementation slice includes:
+
+1. `DataSource` and `DataSourceConnection` for read-only source registration.
+2. `Dataset` and `DatasetTable` for governed PostgreSQL dataset assets.
+3. `SourceDocumentRef`, `DocumentIndex`, and `DocumentIndexEntry` for
+   unstructured data indexes that reference original files instead of copying
+   them.
+
+`Dataset` is the governed business asset. `DatasetTable` is the physical or
+logical PostgreSQL table belonging to a dataset version. Document-index
+datasets keep references and index rows, not copied source files.
+
+### Chat-native ETL agent
 
 The platform needs a dedicated ETL agent. This agent is a configured
 `[agents.<alias>]` entry with a restricted tool set for source discovery,
-dataset design, plan validation, dry runs, approvals, and ingestion scheduling.
+dataset design, bounded previews, transformation generation, approvals, data
+change application, lineage recording, and quality checks.
 
 The ETL agent must be able to:
 
@@ -166,15 +209,22 @@ The ETL agent must be able to:
 2. Inspect available data sources through read-only discovery tools.
 3. Ask clarifying questions about keys, fields, freshness, filters,
    transformations, masking, and access policies.
-4. Produce a structured ingestion plan.
-5. Validate the plan against connector capabilities and dataset policy.
-6. Run a bounded dry run.
-7. Present a preview, data quality report, lineage summary, and risk summary.
-8. Save the plan only after explicit user approval.
-9. Trigger or schedule ingestion through the ingestion runtime.
+4. Generate transformation SQL or code through governed tools.
+5. Validate proposed changes against connector capabilities and dataset
+   policy.
+6. Run bounded previews and dry evaluations without creating a durable dataset
+   version.
+7. Present preview results, data quality findings, lineage summary, and risk
+   summary.
+8. Apply data changes only after explicit approval when policy requires it.
+9. Record every source inspection, transformation, approval, data change,
+   quality result, and lineage edge as append-only governance facts.
 
-The ETL agent does not become the execution engine. Its durable output is an
-ingestion plan.
+The ETL agent does not become a traditional pipeline designer. There is no
+user-managed `EtlPlan`, `EtlJob`, or `EtlRun` object in the first-class product
+model. ETL is the behavior of an agent inside a conversation. The durable
+outputs are events, activities, data change sets, dataset versions, lineage,
+quality results, and audit records.
 
 ### Business agents
 
@@ -201,10 +251,14 @@ Canonical state locations:
 | Fact | Source of truth |
 |---|---|
 | External source definition | Data source registry row |
+| External source connection settings | Data source connection row |
 | Secret material | Secret store, referenced by `secret_ref` |
 | Dataset definition | Dataset catalog row |
-| Ingestion behavior | Persisted ingestion plan |
-| Run status | Ingestion run row |
+| Conversation context | Conversation and message rows |
+| Agent action fact | Agent event row |
+| Data operation fact | Data activity row |
+| Dataset mutation | Data change set row |
+| Dataset version | Dataset version row |
 | Structured dataset contents | PostgreSQL dataset table |
 | Document index contents | PostgreSQL document-index table |
 | Source file contents | Original external source |
@@ -223,9 +277,10 @@ than folded into `zeroclaw-memory`.
 | Crate | Responsibility |
 |---|---|
 | `zeroclaw-datasets` | Dataset catalog, dataset schema model, document-index model, policy checks, query API |
-| `zeroclaw-ingestion` | Connectors, ingestion plans, dry runs, sync execution, run state |
-| `zeroclaw-enterprise-tools` | Agent tools for ETL and dataset access |
-| `zeroclaw-enterprise-gateway` | Admin APIs and UI routes for sources, datasets, plans, runs, and audit |
+| `zeroclaw-data-sources` | Read-only connector registry, source discovery, bounded previews, source capability model |
+| `zeroclaw-data-governance` | Conversation-linked events, data activities, change sets, lineage, quality, audit, policy decisions |
+| `zeroclaw-enterprise-tools` | Agent tools for source discovery, data changes, dataset access, lineage, and quality reports |
+| `zeroclaw-enterprise-gateway` | Admin APIs and UI routes for sources, datasets, versions, policies, lineage, quality, and audit |
 
 The names are placeholders. The key boundary is that agent memory remains
 conversation memory, while enterprise datasets live in their own data plane.
@@ -233,7 +288,7 @@ conversation memory, while enterprise datasets live in their own data plane.
 ## Connector traits
 
 Data source connectors expose read-only capabilities to the ETL agent and the
-ingestion runtime.
+data operation runtime.
 
 ```rust
 pub trait DataSourceConnector: Send + Sync {
@@ -252,83 +307,108 @@ pub trait DataSourceConnector: Send + Sync {
 Connector implementations must enforce read-only behavior in code and should
 also rely on read-only external credentials.
 
-## Ingestion plan
+## Chat-native governance objects
 
-An ingestion plan is the durable artifact produced by the ETL agent. It is the
-contract between natural-language design and repeatable execution.
+ETL does not have its own user-managed lifecycle object. The system records
+what happened during chat as append-only governance facts. These facts let the
+platform reconstruct source usage, approval, generated transformations, data
+changes, lineage, quality, and dataset versions without forcing users to manage
+traditional ETL jobs. The canonical in-code field definitions live in
+`crates/zeroclaw-enterprise-data/src/governance.rs`.
 
-Structured example:
+### Conversation
 
-```json
-{
-  "dataset": "sales_analysis",
-  "dataset_type": "structured",
-  "source": "crm_prod",
-  "target_table": "ds_sales_analysis",
-  "sync_mode": "incremental",
-  "source_objects": ["customers", "orders"],
-  "primary_key": ["customer_id", "order_id"],
-  "watermark": {
-    "column": "updated_at",
-    "strategy": "greater_than_last_seen"
-  },
-  "transforms": [
-    {
-      "op": "select",
-      "fields": ["customer_id", "region", "order_id", "amount", "updated_at"]
-    },
-    {
-      "op": "mask",
-      "field": "customer_email",
-      "strategy": "hash"
-    }
-  ],
-  "quality_rules": [
-    {
-      "field": "amount",
-      "rule": "not_null"
-    }
-  ],
-  "schedule": "0 2 * * *"
-}
+The conversation is the long-lived workspace where users and agents discuss
+business context and data changes. A conversation can contain many unrelated
+questions, partial attempts, reversals, and multiple dataset modifications.
+
+### ConversationMessage
+
+Messages are the human-readable turns that caused or explained the work. Large
+message bodies should live in the existing message/content store and be
+referenced from governance rows rather than duplicated into every audit object.
+
+### AgentEvent
+
+An agent event is a small, auditable fact about something an agent did or
+attempted during chat. It deliberately avoids becoming a coarse `AgentRun`
+boundary because chat sessions may span many turns and many data changes.
+
+Recommended event types:
+
+```text
+intent_interpreted
+source_metadata_read
+source_sample_read
+dataset_query
+document_index_lookup
+data_transform_generated
+data_change_applied
+quality_check
+lineage_recorded
+approval_requested
+approval_granted
+approval_rejected
+agent_delegated
 ```
 
-Document-index example:
+### DataActivity
 
-```json
-{
-  "dataset": "legal_contract_index",
-  "dataset_type": "document_index",
-  "source": "s3_legal_docs",
-  "index_table": "idx_legal_contract_index",
-  "copy_original_file": false,
-  "file_patterns": ["*.pdf", "*.docx", "*.png"],
-  "extractors": ["metadata", "text", "ocr", "image_labels"],
-  "fields": [
-    "document_id",
-    "source_uri",
-    "title",
-    "mime_type",
-    "checksum",
-    "updated_at",
-    "extracted_text",
-    "sections_json",
-    "ocr_text",
-    "image_labels_json"
-  ]
-}
+Data activity records the governance-level meaning of an event: which actor did
+what to which source, dataset, version, or document index, and what policy
+decision allowed or denied it.
+
+Recommended activity types:
+
+```text
+inspect_source
+sample_source
+create_dataset
+modify_dataset
+refresh_dataset
+index_documents
+query_dataset
+validate_dataset
+publish_dataset_version
+rollback_dataset_version
 ```
 
-Plans should have explicit lifecycle states:
+### DataChangeSet
 
-1. `draft`
-2. `validated`
-3. `dry_run_failed`
-4. `dry_run_passed`
-5. `approved`
-6. `active`
-7. `paused`
-8. `retired`
+A data change set is the durable boundary for a dataset mutation. Chat does not
+need a run boundary, but every change to governed dataset contents or index
+contents must produce exactly one change set and, when successful, one new
+dataset version.
+
+Recommended change types:
+
+```text
+create_dataset
+append_rows
+replace_rows
+transform_dataset
+refresh_dataset
+index_documents
+repair_schema
+rollback_version
+```
+
+### DatasetVersion
+
+Dataset versions are the result boundary. A version is what business agents
+query and what decisions cite. Versions are created by change sets, not by
+traditional ETL runs.
+
+Version status values:
+
+```text
+draft
+validating
+published
+quarantined
+retired
+rolled_back
+```
 
 ## PostgreSQL dataset storage
 
@@ -342,8 +422,13 @@ Metadata tables:
 enterprise_data_sources
 enterprise_datasets
 enterprise_dataset_versions
-enterprise_ingestion_plans
-enterprise_ingestion_runs
+enterprise_conversations
+enterprise_conversation_messages
+enterprise_agent_events
+enterprise_data_activities
+enterprise_data_change_sets
+enterprise_lineage_edges
+enterprise_data_quality_results
 enterprise_dataset_permissions
 enterprise_document_indices
 enterprise_document_index_fields
@@ -415,35 +500,43 @@ thumbnail_uri
 source file is deleted or access is revoked, the index row must reflect that on
 the next sync and query-time policy must stop returning inaccessible records.
 
-## ETL agent workflow
+## Chat-native data workflow
 
 ```mermaid
 sequenceDiagram
     participant U as User
+    participant C as Conversation
     participant E as ETL Agent
     participant S as Source Tools
-    participant P as Plan Store
-    participant R as Ingestion Runtime
+    participant G as Governance Log
+    participant R as Data Operation Runtime
     participant D as PostgreSQL Dataset Plane
 
     U->>E: Natural-language dataset request
+    U->>C: Message stored
     E->>S: List and discover read-only sources
     S-->>E: Catalog and limited previews
+    E->>G: Record source inspection events
     E->>U: Clarifying questions
     U-->>E: Business rules and constraints
-    E->>P: Save draft ingestion plan
-    E->>R: Validate and dry run plan
+    E->>R: Generate and validate transformation
     R-->>E: Preview, quality report, risk report
-    E->>U: Present plan and dry-run results
-    U-->>E: Approve plan
-    E->>P: Mark plan approved
-    E->>R: Activate or schedule ingestion
+    E->>G: Record generated transform and quality events
+    E->>U: Present proposed data change
+    U-->>E: Approve or revise in chat
+    E->>G: Record approval activity
+    E->>R: Apply approved data change
     R->>D: Write dataset table or document-index table
+    R->>G: Record change set, version, lineage, and audit
 ```
 
 Every tool call in this workflow should include `tenant_id`, `user_id`,
-`agent_alias`, `session_id`, and `purpose` so the audit trail can reconstruct
-why a source was inspected or a dataset was changed.
+`agent_alias`, `conversation_id`, `message_id`, and `purpose` so the audit
+trail can reconstruct why a source was inspected or a dataset was changed.
+
+The same conversation may later modify the dataset again. Each mutation creates
+a new `DataChangeSet` and `DatasetVersion`; it does not create a new ETL object
+that users must manage.
 
 ## Access control
 
@@ -471,13 +564,14 @@ data_source_list
 data_source_test
 data_source_discover
 data_source_preview
-ingestion_plan_create
-ingestion_plan_update
-ingestion_plan_validate
-ingestion_plan_dry_run
-ingestion_plan_approve
-ingestion_plan_activate
-ingestion_run_status
+data_transform_generate
+data_transform_validate
+data_change_preview
+data_change_request_approval
+data_change_apply
+data_activity_record
+lineage_record
+quality_check_run
 ```
 
 Business tools are available to business agents:
@@ -501,7 +595,7 @@ Recommended starting agents:
 
 | Agent | Purpose | Tool surface |
 |---|---|---|
-| `etl_designer` | Conversational ETL design, validation, dry runs, approvals | ETL tools |
+| `etl_designer` | Chat-native dataset creation, data changes, validation, approvals | Source and data change tools |
 | `data_analyst` | Structured dataset question answering | Dataset query tools |
 | `document_analyst` | Document-index search and citation | Document-index tools |
 | `compliance` | Policy, masking, PII, and access review | Dataset metadata and audit tools |
@@ -518,13 +612,14 @@ The platform must record:
 1. Data source registration and update events.
 2. Connection tests.
 3. Source discovery and preview calls.
-4. Ingestion plan drafts and revisions.
-5. Plan validation and dry-run results.
-6. Approval decisions.
-7. Ingestion run start, progress, completion, and failure.
-8. Dataset query requests and result metadata.
-9. Document-index search requests and returned document ids.
-10. Policy denials and masking events.
+4. Conversation messages that requested, revised, or approved data work.
+5. Agent events for interpretation, generation, validation, and delegation.
+6. Data activities and policy decisions.
+7. Data change sets and dataset version publication.
+8. Lineage edges and quality results.
+9. Dataset query requests and result metadata.
+10. Document-index search requests and returned document ids.
+11. Policy denials and masking events.
 
 Audit records should avoid storing full sensitive result payloads. They should
 store identifiers, counts, policy decisions, hashes, and redacted summaries.
@@ -533,14 +628,16 @@ store identifiers, counts, policy decisions, hashes, and redacted summaries.
 
 ### Phase 1: Minimal governed dataset loop
 
-1. Add dataset and ingestion crates.
+1. Add dataset, data source, and data governance crates.
 2. Implement PostgreSQL as the dataset plane.
 3. Implement one database connector, starting with PostgreSQL.
 4. Implement one document source connector, starting with local/S3-compatible
    object storage.
-5. Implement persisted ingestion plans.
-6. Add ETL agent tools for discovery, preview, plan creation, validation, dry
-   run, and activation.
+5. Implement conversation-linked `AgentEvent`, `DataActivity`,
+   `DataChangeSet`, and `DatasetVersion` records.
+6. Add ETL agent tools for discovery, preview, transformation generation,
+   validation, approval capture, data change application, lineage recording,
+   and quality checks.
 7. Add business dataset tools for structured queries and document-index search.
 8. Write audit logs for every source and dataset operation.
 
@@ -561,11 +658,12 @@ store identifiers, counts, policy decisions, hashes, and redacted summaries.
 
 ### Phase 4: Admin experience
 
-1. Add gateway APIs for sources, datasets, plans, runs, and audit.
+1. Add gateway APIs for sources, datasets, versions, governance events,
+   policies, lineage, quality, and audit.
 2. Add web dashboard views for data source management.
 3. Add dataset catalog, schema, freshness, quality, and access-policy views.
-4. Add plan review and approval UI.
-5. Add ingestion run monitoring and retry controls.
+4. Add conversation-linked approval review UI.
+5. Add data change timeline, version diff, rollback, and audit views.
 
 ## Open questions
 
@@ -574,11 +672,13 @@ store identifiers, counts, policy decisions, hashes, and redacted summaries.
    across separate databases?
 2. Which identity provider should be the first-class source for user and group
    mapping?
-3. Should plan approval require a human approval tool receipt, or should it use
-   a separate admin workflow?
+3. Which data change types require explicit human approval in chat, and which
+   can be applied automatically under policy?
 4. Which SQL validation strategy should be used first: parser-based allowlist,
    database role enforcement, or both?
 5. Which document extraction stack should be the default for PDF, Office files,
    OCR, and image labels?
 6. How much source-derived ACL state should be materialized into document-index
    tables versus resolved from the source system at query time?
+7. How long should conversation messages and generated transformation artifacts
+   be retained for regulated tenants?

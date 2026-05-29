@@ -19,6 +19,7 @@ zeroclaw-runtime.workspace = true
 zeroclaw-tools.workspace = true
 zeroclaw-hardware.workspace = true
 zeroclaw-plugins = { workspace = true, optional = true }
+zeroclaw-enterprise-data.workspace = true
 
 # HTTP server
 axum = { version = "0.8", default-features = false, features = ["http1", "json", "tokio", "query", "ws", "macros"] }
@@ -65,6 +66,7 @@ hex = "0.4"
 
 # Database (session queue)
 rusqlite = { version = "0.37", features = ["bundled"] }
+tokio-postgres = "0.7"
 
 # Misc
 chrono = { version = "0.4", default-features = false, features = ["clock", "std", "serde"] }

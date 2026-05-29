@@ -7,6 +7,9 @@ export const AgentWorkspaceExplorer = lazy(() => import('../pages/AgentWorkspace
 export const Tools = lazy(() => import('../pages/Tools'));
 export const Cron = lazy(() => import('../pages/Cron'));
 export const Integrations = lazy(() => import('../pages/Integrations'));
+export const DataSources = lazy(() => import('../pages/DataSources'));
+export const Datasets = lazy(() => import('../pages/Datasets'));
+export const Governance = lazy(() => import('../pages/Governance'));
 export const Config = lazy(() => import('../pages/Config'));
 export const Logs = lazy(() => import('../pages/Logs'));
 export const Doctor = lazy(() => import('../pages/Doctor'));

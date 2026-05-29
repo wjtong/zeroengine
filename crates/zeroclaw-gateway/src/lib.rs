@@ -16,6 +16,7 @@ pub mod acp;
 pub mod api;
 pub mod api_browse;
 pub mod api_config;
+pub mod api_enterprise_data;
 pub mod api_logs;
 pub mod api_onboard;
 pub mod api_pairing;
@@ -1392,6 +1393,32 @@ pub async fn run_gateway(
         .route(
             "/api/doctor",
             get(api::handle_api_doctor).post(api::handle_api_doctor),
+        )
+        .route(
+            "/api/enterprise/connectors",
+            get(api_enterprise_data::handle_connectors),
+        )
+        .route(
+            "/api/enterprise/data-sources",
+            get(api_enterprise_data::handle_data_sources_list)
+                .post(api_enterprise_data::handle_data_sources_create),
+        )
+        .route(
+            "/api/enterprise/data-sources/{id}",
+            delete(api_enterprise_data::handle_data_source_delete)
+                .put(api_enterprise_data::handle_data_source_update),
+        )
+        .route(
+            "/api/enterprise/data-sources/{id}/test",
+            post(api_enterprise_data::handle_data_source_test),
+        )
+        .route(
+            "/api/enterprise/data-sources/{id}/discover",
+            get(api_enterprise_data::handle_data_source_discover),
+        )
+        .route(
+            "/api/enterprise/data-sources/{id}/preview",
+            post(api_enterprise_data::handle_data_source_preview),
         )
         .route("/api/memory", get(api::handle_api_memory_list))
         .route("/api/memory", post(api::handle_api_memory_store))

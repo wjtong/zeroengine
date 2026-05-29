@@ -22,6 +22,7 @@ flowchart TB
     subgraph Core["Core"]
         RT["zeroclaw-runtime<br/>agent loop · security · SOP · cron · onboarding"]
         MEM["zeroclaw-memory<br/>SQLite · embeddings · consolidation"]
+        EDATA["zeroclaw-enterprise-data<br/>datasets · governance events"]
         CFG["zeroclaw-config<br/>schema · autonomy · secrets"]
     end
 
@@ -32,6 +33,7 @@ flowchart TB
     RT --> PR
     RT --> TL
     RT --> MEM
+    RT --> EDATA
     RT --> CFG
     PR --> LLM
     TL --> FS
@@ -50,6 +52,7 @@ flowchart TB
 | `zeroclaw-tools` | Callable tool implementations the agent invokes (browser, HTTP, PDF, hardware probes) |
 | `zeroclaw-tool-call-parser` | Model-side tool-call syntax parsing and normalisation |
 | `zeroclaw-memory` | Conversation memory, embeddings, vector retrieval |
+| `zeroclaw-enterprise-data` | Enterprise dataset, source, and chat-native governance domain models |
 | `zeroclaw-plugins` | Dynamic plugin loading |
 | `zeroclaw-hardware` | Hardware abstraction layer (GPIO, I2C, SPI, USB) |
 | `zeroclaw-infra` | Tracing, metrics, structured logging |

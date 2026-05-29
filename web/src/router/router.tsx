@@ -8,8 +8,11 @@ import {
   Canvas,
   Config,
   Cron,
+  DataSources,
+  Datasets,
   Dashboard,
   Doctor,
+  Governance,
   Integrations,
   Logs,
   Onboard,
@@ -40,6 +43,9 @@ export const Router = () => (
         <Route path="/tools" element={<Tools />} />
         <Route path="/cron" element={<Cron />} />
         <Route path="/integrations" element={<Integrations />} />
+        <Route path="/data-sources" element={<DataSources />} />
+        <Route path="/datasets" element={<Datasets />} />
+        <Route path="/governance" element={<Governance />} />
         <Route path="/memory" element={<Navigate to="/?tab=memories" replace />} />
         <Route path="/config" element={<Config />} />
         <Route path="/config/:section" element={<Config />} />

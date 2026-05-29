@@ -44,7 +44,7 @@ Any third answer ("we'll only refresh on restart", "snapshot is fine",
 "orchestrator passes a Vec in") is a duplicate. Refuse the edit. Find the
 canonical source and resolve from there.
 
-### Examples of patterns that ARE duplicate state (forbidden):
+### Examples of patterns that ARE duplicate state (forbidden)
 
 - A channel handle struct holding `Vec<String>` of "authorized users" alongside
   `peer_groups` in `Config`.
@@ -55,7 +55,7 @@ canonical source and resolve from there.
 - Re-emitting a model-provider's API key into a runtime struct field when the
   runtime already has the typed alias config.
 
-### Patterns that are NOT duplicate state (allowed):
+### Patterns that are NOT duplicate state (allowed)
 
 - Resolver closures (`Arc<dyn Fn() -> T + Send + Sync>`) that close over
   `Arc<RwLock<Config>>` and resolve on call.
@@ -111,6 +111,7 @@ Every workspace crate carries a stability tier per the Microkernel Architecture 
 | `zeroclaw-memory` | Beta | — |
 | `zeroclaw-infra` | Beta | — |
 | `zeroclaw-tool-call-parser` | Beta | Stable at v0.8.0 |
+| `zeroclaw-enterprise-data` | Experimental | Enterprise dataset and chat-native governance domain models |
 | `zeroclaw-channels` | Experimental | Plugin migration at v1.0.0 |
 | `zeroclaw-tools` | Experimental | Plugin migration at v1.0.0 |
 | `zeroclaw-runtime` | Experimental | Agent runtime (agent loop, security, cron, SOP, skills, observability) |
@@ -138,6 +139,7 @@ Tiers are promoted, never demoted, through deliberate team decision.
 - `crates/zeroclaw-tools/` — tool execution surface (shell, file, memory, browser)
 - `crates/zeroclaw-runtime/` — agent loop, security, cron, SOP, skills, onboarding wizard, observability
 - `crates/zeroclaw-memory/` — memory backends (markdown, sqlite, embeddings, vector merge)
+- `crates/zeroclaw-enterprise-data/` — enterprise data sources, datasets, document indexes, and chat-native governance domain models
 - `crates/zeroclaw-infra/` — shared infrastructure (debounce, session, stall watchdog)
 - `crates/zeroclaw-gateway/` — webhook/gateway server (separate binary)
 - `crates/zeroclaw-hardware/` — USB discovery, peripherals, serial, GPIO

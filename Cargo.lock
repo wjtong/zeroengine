@@ -13221,6 +13221,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "zeroclaw-enterprise-data"
+version = "0.8.0-beta-1"
+dependencies = [
+ "chrono",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.18",
+]
+
+[[package]]
 name = "zeroclaw-gateway"
 version = "0.8.0-beta-1"
 dependencies = [
@@ -13250,6 +13260,7 @@ dependencies = [
  "sha2 0.10.9",
  "tempfile",
  "tokio",
+ "tokio-postgres",
  "tokio-rustls",
  "tokio-stream",
  "tokio-util",
@@ -13261,6 +13272,7 @@ dependencies = [
  "zeroclaw-api",
  "zeroclaw-channels",
  "zeroclaw-config",
+ "zeroclaw-enterprise-data",
  "zeroclaw-hardware",
  "zeroclaw-infra",
  "zeroclaw-log",

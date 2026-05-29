@@ -1,0 +1,13 @@
+[package]
+name = "zeroclaw-enterprise-data"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Enterprise data governance domain models for ZeroClaw."
+publish = false
+
+[dependencies]
+chrono = { version = "0.4", default-features = false, features = ["clock", "std", "serde"] }
+serde = { version = "1.0", default-features = false, features = ["derive", "std"] }
+serde_json = { version = "1.0", default-features = false, features = ["std"] }
+thiserror = "2.0"
